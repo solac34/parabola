@@ -38,6 +38,11 @@ final class AppModel {
     var busy: String?
     /// Tasks triaged from the app right now, so their buttons can show it.
     var triagingNow: Set<String> = []
+    /// Tasks started with Run now whose process has not exited yet.
+    var runningNow: Set<String> = []
+    /// When the next hourly tick runs, or nil when the tick is off. Every label that shows the
+    /// time reads it from here, and reload moves it on when the hour turns, so they all change together.
+    var nextTick: String?
     /// The project sheet, when it is open.
     var draft: ProjectDraft?
     /// Settings from the local database: tool paths, the voice, whether setup is done.
@@ -93,6 +98,8 @@ final class AppModel {
         config = try? LevelsConfig.load(root: store.root)
         projects = try? ProjectsConfig.load(root: store.root)
         settings = ProjectDatabase.settings(root: store.root)
+        let tick = Automation.isInstalled ? Board.nextTick(after: Date()) : nil
+        if tick != nextTick { nextTick = tick }
     }
 
     // MARK: Setup
@@ -179,6 +186,7 @@ final class AppModel {
 
     func setAutomation(_ on: Bool) -> String? {
         guard let root else { return "No Parabola folder is open." }
+        defer { reload() }
         if !on {
             Automation.uninstall()
             return nil
@@ -233,7 +241,7 @@ final class AppModel {
         tasks.filter { BoardSection.of($0.front.status) == section }.count
     }
 
-    func subtitle(_ task: StoredTask) -> String { Board.subtitle(for: task, config: config) }
+    func subtitle(_ task: StoredTask) -> String { Board.subtitle(for: task, config: config, nextTick: nextTick) }
 
     func text(_ task: StoredTask, _ name: String) -> String? {
         try? String(contentsOf: task.folder.appendingPathComponent(name), encoding: .utf8)
@@ -396,6 +404,40 @@ final class AppModel {
             DispatchQueue.main.async {
                 self.triagingNow.remove(id)
                 self.lastError = error
+                self.reload()
+            }
+        }
+    }
+
+    /// Runs a ready task now instead of at the next tick. The run is `parabola tick --task` in a
+    /// process of its own, not inside the app, so quitting the app does not stop it. It holds the
+    /// tick's lock, and what it prints goes to the tick log.
+    func runNow(_ id: String) {
+        guard let root, let store, !runningNow.contains(id) else { return }
+        guard let cli = cliPath else {
+            lastError = "The parabola command isn't built yet. Run scripts/build-app.sh first."
+            return
+        }
+        if let pid = TickLock.holder(store) {
+            lastError = "A tick is running right now (pid \(pid)). Try again when it's done."
+            return
+        }
+        let pid: pid_t
+        do { pid = try Automation.runNow(cli: cli, root: root, id: id) } catch {
+            lastError = "\(error)"
+            return
+        }
+        runningNow.insert(id)
+        lastError = nil
+        DispatchQueue.global().async {
+            var status: Int32 = 0
+            waitpid(pid, &status, 0)
+            let exited = status & 0x7f == 0 ? (status >> 8) & 0xff : -1
+            DispatchQueue.main.async {
+                self.runningNow.remove(id)
+                if exited != 0 {
+                    self.lastError = "Run now for \(id) stopped with an error. The log is \(Automation.logURL.path)."
+                }
                 self.reload()
             }
         }

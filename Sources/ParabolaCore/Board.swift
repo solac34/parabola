@@ -79,7 +79,8 @@ public enum Board {
     }
 
     /// The one line under a task's title: what you need to know about it right now.
-    public static func subtitle(for task: StoredTask, config: LevelsConfig?, now: Date = Date()) -> String {
+    /// `nextTick` is the time of the next hourly tick, or nil when the tick is off.
+    public static func subtitle(for task: StoredTask, config: LevelsConfig?, nextTick: String? = nextTick(after: Date())) -> String {
         let f = task.front
         var parts = [f.id, Priority(f.priority).label]
         let open = f.questions.filter(\.isOpen).count
@@ -98,9 +99,9 @@ public enum Board {
             if let model = model(for: f, config: config) { parts.append(shortModel(model)) }
         case .ready:
             parts.append(levelText(f) ?? "")
-            parts.append("next tick \(nextTick(after: now))")
+            parts.append(nextTick.map { "next tick \($0)" } ?? "tick off")
         case .inbox:
-            parts.append("triage at \(nextTick(after: now))")
+            parts.append(nextTick.map { "triage at \($0)" } ?? "tick off")
         case .triaging:
             parts.append("triage running")
         case .inReview:

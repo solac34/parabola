@@ -13,8 +13,6 @@ struct QuickAddView: View {
     @State private var error: String?
     @FocusState private var focused: Bool
 
-    private var tick: String { Board.nextTick(after: Date()) }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 8) {
@@ -65,7 +63,8 @@ struct QuickAddView: View {
                     Text("Triage right away").font(.system(size: 12))
                 }
                 .toggleStyle(.checkbox)
-                .help("Without this it waits for the next tick at \(tick). Triage uses your Claude plan.")
+                .help(model.nextTick.map { "Without this it waits for the next tick at \($0). Triage uses your Claude plan." }
+                      ?? "Without this it waits in the inbox until you press Triage now. Triage uses your Claude plan.")
                 Spacer()
                 Button("Cancel", action: onClose)
                     .keyboardShortcut(.cancelAction)
@@ -82,7 +81,8 @@ struct QuickAddView: View {
             } else {
                 Text(triageNow
                      ? "Triage starts now and writes a doc for you and a brief for the agent. Up to L3 runs on its own."
-                     : "Triage reads it at \(tick), writes a doc for you and a brief for the agent, and picks a level. Up to L3 runs on its own.")
+                     : model.nextTick.map { "Triage reads it at \($0), writes a doc for you and a brief for the agent, and picks a level. Up to L3 runs on its own." }
+                        ?? "It waits in the inbox. The hourly tick is off, so triage starts when you press Triage now.")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

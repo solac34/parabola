@@ -235,7 +235,7 @@ struct SetupView: View {
             }
             HStack(spacing: 12) {
                 ChoiceCard(icon: "hand.tap", title: "When I ask",
-                           detail: "Nothing runs on its own. You press Triage now, and run the rest from the terminal.",
+                           detail: "Nothing runs on its own. You press Triage now and Run now in the app.",
                            selected: !runsHourly) { runsHourly = false }
                 ChoiceCard(icon: "clock", title: "Every hour",
                            detail: "A launchd job runs at the top of each hour while this Mac is awake. Turn it off here any time.",

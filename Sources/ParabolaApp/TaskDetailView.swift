@@ -295,8 +295,6 @@ struct ActionPanel: View {
 
     private var front: TaskFrontmatter { task.front }
     private var id: String { front.id }
-    private var tick: String { Board.nextTick(after: Date()) }
-
     var body: some View {
         switch front.status {
         case .triaged:
@@ -311,7 +309,8 @@ struct ActionPanel: View {
                         }
                         .buttonStyle(PrimaryButtonStyle())
                         .keyboardShortcut(.return, modifiers: .command)
-                        Text("It starts at the next tick, \(tick).").font(.system(size: 12)).foregroundStyle(.secondary)
+                        Text(model.nextTick.map { "It starts at the next tick, \($0)." } ?? "The hourly tick is off, so it waits for Run now.")
+                            .font(.system(size: 12)).foregroundStyle(.secondary)
                     }
                 }
             }
@@ -351,7 +350,17 @@ struct ActionPanel: View {
                 }
             }
         case .ready:
-            status("clock", "Starts at the next tick, \(tick).")
+            HStack(spacing: 10) {
+                let starting = model.runningNow.contains(id)
+                Button { model.runNow(id) } label: {
+                    Label(starting ? "Starting" : "Run now", systemImage: "play.fill")
+                }
+                .buttonStyle(PrimaryButtonStyle())
+                .disabled(starting)
+                .help("Runs it now, with its review, the way the tick would. It pushes a branch and opens a pull request.")
+                if starting { ProgressView().controlSize(.small) }
+                status(nil, model.nextTick.map { "Or it starts at the next tick, \($0)." } ?? "The hourly tick is off, so it waits for this button.")
+            }
         case .running:
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
@@ -367,7 +376,8 @@ struct ActionPanel: View {
                 .buttonStyle(PrimaryButtonStyle())
                 .disabled(running)
                 if running { ProgressView().controlSize(.small) }
-                status(nil, running ? "Reading the repos. This takes a minute or two." : "Or it waits for the tick at \(tick).")
+                status(nil, running ? "Reading the repos. This takes a minute or two."
+                       : model.nextTick.map { "Or it waits for the tick at \($0)." } ?? "The hourly tick is off, so it waits for this button.")
             }
         case .triaging:
             HStack(spacing: 8) {

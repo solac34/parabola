@@ -283,9 +283,15 @@ struct TickCommand: ParsableCommand {
     @OptionGroup var rootOption: RootOption
     @Flag(help: "Stay on this machine: no push, no pull request, no review comment.") var noPush = false
     @Flag(help: "Only print what would happen. No model is called.") var dryRun = false
+    @Option(help: "Run only this ready task, now, with its review, under the tick's lock. What the app's Run now starts.") var task: String?
 
     func run() throws {
-        try Tick.run(store: rootOption.store(), options: TickOptions(push: !noPush, dryRun: dryRun))
+        let options = TickOptions(push: !noPush, dryRun: dryRun)
+        if let task {
+            try Tick.runNow(id: task, store: rootOption.store(), options: options)
+        } else {
+            try Tick.run(store: rootOption.store(), options: options)
+        }
     }
 }
 

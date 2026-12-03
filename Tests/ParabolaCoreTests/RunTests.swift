@@ -332,4 +332,63 @@ final class TickTests: XCTestCase {
         let today = String(Timestamp.string(Date()).prefix(10))
         XCTAssertEqual(Tick.runsStarted(on: today, in: box.store.all().tasks), 1)
     }
+
+    func testRunNowRunsOneTaskWithItsReviewAndLeavesTheRest() throws {
+        let box = try Sandbox()
+        let task = try box.readyTask()
+        let other = try box.readyTask()
+        let inbox = try box.store.create(project: "demo", title: "Later", request: "sonra")
+        var lines: [String] = []
+        try Tick.runNow(id: task.front.id, store: box.store, options: TickOptions(push: false), log: { lines.append($0) })
+        XCTAssertEqual(try box.store.find(id: task.front.id).front.status, .inReview, lines.joined(separator: "\n"))
+        XCTAssertTrue(lines.contains { $0.contains("reviewed by codex") }, lines.joined(separator: "\n"))
+        XCTAssertEqual(try box.store.find(id: other.front.id).front.status, .ready)
+        XCTAssertEqual(try box.store.find(id: inbox.front.id).front.status, .inbox)
+        XCTAssertNil(TickLock.holder(box.store), "the lock is let go when the run is over")
+    }
+
+    func testRunNowWaitsWhileATickHoldsTheLock() throws {
+        let box = try Sandbox()
+        let task = try box.readyTask()
+        try TickLock.take(box.store)
+        defer { TickLock.release(box.store) }
+        XCTAssertThrowsError(try Tick.runNow(id: task.front.id, store: box.store, options: TickOptions(push: false), log: { _ in }))
+        XCTAssertEqual(try box.store.find(id: task.front.id).front.status, .ready)
+    }
+
+    func testAnHourlyTickLeavesARunNowAlone() throws {
+        let box = try Sandbox()
+        var task = try box.readyTask()
+        // What a Run now in the middle of its work looks like to the tick: the task is running and the lock is held.
+        try StatusFlow.move(&task.document.front, to: .running, by: .runner)
+        try box.store.save(task)
+        try TickLock.take(box.store)
+        defer { TickLock.release(box.store) }
+        var lines: [String] = []
+        try Tick.run(store: box.store, options: TickOptions(push: false), log: { lines.append($0) })
+        XCTAssertEqual(try box.store.find(id: task.front.id).front.status, .running, lines.joined(separator: "\n"))
+    }
+
+    func testADetachedProcessGetsItsOwnSessionAndWritesToTheLog() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("parabola-spawn-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let log = dir.appendingPathComponent("tick.log")
+        try "before\n".write(to: log, atomically: true, encoding: .utf8)
+        let pid = try spawnDetached("/bin/sh", ["-c", "echo out; echo err >&2; ps -o sess= -p $$ > sid; pwd > where"], cwd: dir, log: log)
+        var status: Int32 = 0
+        waitpid(pid, &status, 0)
+        XCTAssertEqual(status, 0)
+        XCTAssertEqual(try String(contentsOf: log, encoding: .utf8), "before\nout\nerr\n", "appended, stdout and stderr together")
+        let cwd = try String(contentsOf: dir.appendingPathComponent("where"), encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
+        XCTAssertTrue(cwd.hasSuffix(dir.lastPathComponent), cwd)
+        XCTAssertNotEqual(getsid(pid), getsid(0), "a session of its own, so the app quitting does not take it down")
+    }
+
+    func testRunNowOnlyStartsReadyTasks() throws {
+        let box = try Sandbox()
+        let inbox = try box.store.create(project: "demo", title: "Not yet", request: "daha degil")
+        XCTAssertThrowsError(try Tick.runNow(id: inbox.front.id, store: box.store, options: TickOptions(push: false), log: { _ in }))
+        XCTAssertNil(TickLock.holder(box.store))
+    }
 }

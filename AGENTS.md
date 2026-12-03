@@ -51,7 +51,7 @@ scripts/build-app.sh   builds build/Parabola.app
 ops/README.md          how the hourly tick is turned on and what it does
 ```
 
-The app reads and writes the same task files as the CLI and calls the same core functions. It runs an agent in one case only, when the user presses Triage now, and that is the same triage the hourly tick runs. Runs and reviews happen in the tick, so closing the app changes nothing about the automation.
+The app reads and writes the same task files as the CLI and calls the same core functions. It starts agent work in two cases only. Triage now runs the same triage the hourly tick runs. Run now starts `parabola tick --task <id>` as a process of its own, which runs that one ready task and its review the way the tick would, under the tick's lock. A run never lives inside the app, so closing the app changes nothing about the automation.
 
 To check the app's layout without clicking through it, `swift run ParabolaApp --snapshot <dir>` renders the main screens in light and dark to PNG files, with sample tasks in a temporary copy of the repo.
 

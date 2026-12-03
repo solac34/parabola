@@ -40,6 +40,23 @@ final class BoardTests: XCTestCase {
         XCTAssertEqual(Board.subtitle(for: review, config: config), "T-0001 · Medium · L1 · PR 531")
     }
 
+    func testTheSubtitleOnlyPromisesATickWhenTheTickIsOn() throws {
+        let config = try LevelsConfig.load(root: repoRoot)
+        let ready = task("T-0002", .ready, priority: "p1") { $0.level = 2 }
+        XCTAssertEqual(Board.subtitle(for: ready, config: config, nextTick: "00:00"), "T-0002 · High · L2 · next tick 00:00")
+        XCTAssertEqual(Board.subtitle(for: ready, config: config, nextTick: nil), "T-0002 · High · L2 · tick off")
+        let inbox = task("T-0009", .inbox)
+        XCTAssertEqual(Board.subtitle(for: inbox, config: config, nextTick: "00:00"), "T-0009 · Medium · triage at 00:00")
+        XCTAssertEqual(Board.subtitle(for: inbox, config: config, nextTick: nil), "T-0009 · Medium · tick off")
+    }
+
+    func testRightAfterTheHourTheNextTickIsTheHourAfter() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Europe/Istanbul")!
+        let date = ISO8601DateFormatter().date(from: "2026-12-03T20:00:09Z")!   // 23:00:09 in Istanbul
+        XCTAssertEqual(Board.nextTick(after: date, calendar: calendar), "00:00")
+    }
+
     func testTheNextTickIsTheTopOfTheNextHour() {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "Europe/Istanbul")!

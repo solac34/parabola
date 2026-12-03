@@ -36,6 +36,9 @@ enum Snapshot {
             model.selection = "T-0006"
             render(MainView().environment(model), size: NSSize(width: 1180, height: 760), appearance: appearance,
                    to: dir.appendingPathComponent("main-approve-\(name).png"))
+            model.selection = "T-0005"
+            render(MainView().environment(model), size: NSSize(width: 1180, height: 760), appearance: appearance,
+                   to: dir.appendingPathComponent("main-ready-\(name).png"))
             render(QuickAddView(onClose: {}).environment(model), size: NSSize(width: 560, height: 360), appearance: appearance,
                    to: dir.appendingPathComponent("quick-add-\(name).png"))
             if let ads = model.project("checkout") {

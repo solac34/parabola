@@ -29,7 +29,7 @@ Every task has exactly one status. Only the moves listed here are allowed. The s
 | `needs_input` | `inbox` | app | The user answered every question. The next hourly check triages it again with the answers. |
 | `triaged` | `ready` | app | The user approved. They may change the level or the implementer first. |
 | `triaged` | `inbox` | app | The user edited the request and wants a fresh triage. |
-| `ready` | `running` | runner | A run slot is free. Higher priority goes first, then older first. A task the user did not approve by hand also needs room in the daily auto-run budget, otherwise it waits for the next day. |
+| `ready` | `running` | runner | A run slot is free. Higher priority goes first, then older first. A task the user did not approve by hand also needs room in the daily auto-run budget, otherwise it waits for the next day. Run now in the app skips the queue and the budget for one task, and waits while a tick holds the lock. |
 | `running` | `triaged` | runner | Level 7 only. The orchestrator wrote `plan.md` and stopped. `plan_status` is `pending`. The user reads the plan, and approving it sets `plan_status` to `approved` and moves the task to `ready` again. |
 | `running` | `needs_input` | runner | The agent hit a question the repo cannot answer and stopped instead of guessing. The question is added to the task. |
 | `running` | `in_review` | runner | PR opened. |
@@ -49,4 +49,4 @@ The numbers are in `config/levels.yaml`. Three of them shape this flow:
 
 ## When the Mac is asleep
 
-The runner is a local job. If the Mac is off at the top of the hour, that check is skipped and the next one picks everything up. Nothing is lost, it just waits. A task stuck in `triaging` or `running` because the machine went to sleep mid-run is moved to `failed` on the next check, with that reason in the log.
+The runner is a local job. If the Mac is off at the top of the hour, that check is skipped and the next one picks everything up. Nothing is lost, it just waits. A task stuck in `triaging` or `running` because the machine went to sleep mid-run is moved to `failed` on the next check, with that reason in the log. A check that finds the lock held by a Run now still at work leaves everything alone until the next hour.

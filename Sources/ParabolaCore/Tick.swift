@@ -40,22 +40,17 @@ public enum Tick {
     public static func run(store: TaskStore, options: TickOptions = TickOptions(), now: Date = Date(),
                            log: (String) -> Void = { print($0) }) throws {
         let config = try LevelsConfig.load(root: store.root)
-        let lock = store.tasksDirectory.appendingPathComponent(".tick.lock")
-        let fm = FileManager.default
-        if let holder = try? String(contentsOf: lock, encoding: .utf8), let pid = Int32(holder.trimmingCharacters(in: .whitespacesAndNewlines)), kill(pid, 0) == 0 {
+        if let pid = TickLock.holder(store) {
             log("another tick is still running (pid \(pid)), leaving it alone")
             return
         }
-        if !options.dryRun {
-            try fm.createDirectory(at: store.tasksDirectory, withIntermediateDirectories: true)
-            try "\(ProcessInfo.processInfo.processIdentifier)".write(to: lock, atomically: true, encoding: .utf8)
-        }
-        defer { if !options.dryRun { try? fm.removeItem(at: lock) } }
+        if !options.dryRun { try TickLock.take(store) }
+        defer { if !options.dryRun { TickLock.release(store) } }
 
         var (tasks, problems) = store.all()
         problems.forEach { log("skipped \($0)") }
 
-        // 1. Nothing else runs between ticks, so a task still triaging or running was cut off.
+        // 1. Runs between ticks hold the lock, so a task still triaging or running was cut off.
         for var task in tasks where task.front.status == .triaging || task.front.status == .running {
             log("\(task.front.id): was \(task.front.status.rawValue) when the last tick ended, marking failed")
             guard !options.dryRun else { continue }
@@ -106,19 +101,70 @@ public enum Tick {
                 continue
             }
             guard !options.dryRun else { log("\(task.front.id): would run on \(vendor.rawValue)"); continue }
-            log("\(task.front.id): run on \(vendor.rawValue), level \(level)")
-            let outcome = try Run.start(id: task.front.id, store: store, options: RunOptions(push: options.push, vendor: vendor), now: now)
+            try runAndReview(id: task.front.id, level: level, vendor: vendor, store: store, options: options, now: now, log: log)
             started += 1
-            log("\(task.front.id): \(outcome.status.rawValue). \(outcome.note)")
-            outcome.lintIssues.forEach { log("\(task.front.id): lint, \($0)") }
-            if outcome.status == .inReview {
-                do {
-                    let review = try Review.start(id: task.front.id, store: store, post: options.push, now: now)
-                    log("\(task.front.id): reviewed by \(review.reviewer.rawValue)" + (review.posted ? ", posted on the pull request" : ""))
-                } catch {
-                    log("\(task.front.id): review failed, \(error)")
-                }
-            }
         }
+    }
+
+    /// One ready task now, the way step 4 runs it, without waiting for the top of the hour.
+    /// It holds the tick's lock while it works, so an hourly tick that comes round in the
+    /// meantime leaves everything alone instead of marking this task failed. The user asked
+    /// for it, so the daily auto-run budget does not hold it back, the same as a task
+    /// approved by hand. The run still counts toward the day's total.
+    public static func runNow(id: String, store: TaskStore, options: TickOptions = TickOptions(), now: Date = Date(),
+                              log: (String) -> Void = { print($0) }) throws {
+        if let pid = TickLock.holder(store) {
+            throw CommandError(command: "run now", output: "a tick is running right now (pid \(pid)), try again when it's done")
+        }
+        if !options.dryRun { try TickLock.take(store) }
+        defer { if !options.dryRun { TickLock.release(store) } }
+
+        let task = try store.find(id: id)
+        guard task.front.status == .ready else { throw RunError.wrongStatus(expected: .ready, actual: task.front.status) }
+        guard let level = task.front.level else { throw AgentCommandError.noLevel }
+        let vendor = Vendor(rawValue: task.front.implementer ?? "claude") ?? .claude
+        guard !options.dryRun else { log("\(id): would run now on \(vendor.rawValue)"); return }
+        log("\(id): run now, asked for by hand")
+        try runAndReview(id: id, level: level, vendor: vendor, store: store, options: options, now: now, log: log)
+    }
+
+    /// The run, then the other vendor's review when the run opened a pull request.
+    static func runAndReview(id: String, level: Int, vendor: Vendor, store: TaskStore, options: TickOptions, now: Date,
+                             log: (String) -> Void) throws {
+        log("\(id): run on \(vendor.rawValue), level \(level)")
+        let outcome = try Run.start(id: id, store: store, options: RunOptions(push: options.push, vendor: vendor), now: now)
+        log("\(id): \(outcome.status.rawValue). \(outcome.note)")
+        outcome.lintIssues.forEach { log("\(id): lint, \($0)") }
+        guard outcome.status == .inReview else { return }
+        do {
+            let review = try Review.start(id: id, store: store, post: options.push, now: now)
+            log("\(id): reviewed by \(review.reviewer.rawValue)" + (review.posted ? ", posted on the pull request" : ""))
+        } catch {
+            log("\(id): review failed, \(error)")
+        }
+    }
+}
+
+/// The file that says a process is working on tasks: the pid of the hourly tick or of a
+/// Run now. Both take it, so two of them never run tasks at the same time, and a task
+/// left running or triaging while nobody holds it really was cut off.
+public enum TickLock {
+    static func file(_ store: TaskStore) -> URL { store.tasksDirectory.appendingPathComponent(".tick.lock") }
+
+    /// The pid holding the lock, when that process is still alive. A lock left by a process
+    /// that died does not count.
+    public static func holder(_ store: TaskStore) -> Int32? {
+        guard let text = try? String(contentsOf: file(store), encoding: .utf8),
+              let pid = Int32(text.trimmingCharacters(in: .whitespacesAndNewlines)), kill(pid, 0) == 0 else { return nil }
+        return pid
+    }
+
+    static func take(_ store: TaskStore) throws {
+        try FileManager.default.createDirectory(at: store.tasksDirectory, withIntermediateDirectories: true)
+        try "\(ProcessInfo.processInfo.processIdentifier)".write(to: file(store), atomically: true, encoding: .utf8)
+    }
+
+    static func release(_ store: TaskStore) {
+        try? FileManager.default.removeItem(at: file(store))
     }
 }
