@@ -1,0 +1,13 @@
+.DS_Store
+.build/
+DerivedData/
+*.xcuserstate
+
+# Run logs stay on this machine, they get large and can hold repo content.
+tasks/**/runs/
+
+# The bundled Mac app, rebuilt by scripts/build-app.sh.
+build/
+
+# Projects, sections and repos on this machine. The app writes it.
+state/
