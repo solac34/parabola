@@ -19,8 +19,10 @@ app="$root/build/Parabola.app"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin" "$app/Contents/MacOS/Parabola"
-# The CLI travels inside the app, so the hourly job has a fixed path to run.
-cp "$bins/parabola" "$app/Contents/MacOS/parabola"
+# The CLI travels inside the app, so the hourly job has a fixed path to run. It sits in
+# its own folder: on a case-insensitive disk "parabola" next to "Parabola" is the same file.
+mkdir -p "$app/Contents/Resources/bin"
+cp "$bins/parabola" "$app/Contents/Resources/bin/parabola"
 # The icon comes from design/brand. Rebuild it there with design/brand/build-icns.sh.
 cp "$root/design/brand/AppIcon.icns" "$app/Contents/Resources/AppIcon.icns"
 

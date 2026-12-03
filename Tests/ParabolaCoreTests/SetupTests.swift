@@ -112,11 +112,11 @@ final class AccountsTests: XCTestCase {
 
 final class AutomationTests: XCTestCase {
     func testThePlistRunsTheTickHourlyWithThisMachinesPaths() throws {
-        let plist = Automation.plist(cli: "/Apps/Parabola.app/Contents/MacOS/parabola", root: URL(fileURLWithPath: "/Users/me/parabola"))
+        let plist = Automation.plist(cli: "/Apps/Parabola.app/Contents/Resources/bin/parabola", root: URL(fileURLWithPath: "/Users/me/parabola"))
         // A plist that does not parse would be refused by launchd without a word, so read it back.
         let parsed = try XCTUnwrap(try PropertyListSerialization.propertyList(from: Data(plist.utf8), format: nil) as? [String: Any])
         XCTAssertEqual(parsed["Label"] as? String, "com.parabola.tick")
-        XCTAssertEqual(parsed["ProgramArguments"] as? [String], ["/Apps/Parabola.app/Contents/MacOS/parabola", "tick", "--root", "/Users/me/parabola"])
+        XCTAssertEqual(parsed["ProgramArguments"] as? [String], ["/Apps/Parabola.app/Contents/Resources/bin/parabola", "tick", "--root", "/Users/me/parabola"])
         XCTAssertEqual((parsed["StartCalendarInterval"] as? [String: Int])?["Minute"], 0)
         XCTAssertEqual(parsed["RunAtLoad"] as? Bool, false)
     }

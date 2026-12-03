@@ -170,7 +170,7 @@ final class AppModel {
     /// The CLI the hourly job runs: the one inside the app, or a build in the repo.
     var cliPath: String? {
         let candidates = [
-            Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/parabola").path,
+            Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/bin/parabola").path,
             root?.appendingPathComponent(".build/release/parabola").path,
             root?.appendingPathComponent(".build/debug/parabola").path,
         ].compactMap { $0 }
