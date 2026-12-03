@@ -1,0 +1,11 @@
+Merge after the first fix. The second needs a decision before the backfill runs, not before merge. The third is small.
+
+1. `internal/carrier/tracking.go:142`. A carrier batch can hold several scans for one parcel, and `applyTrackingBatch` appends them in one `UPDATE`. The new insert takes `seq` from `RETURNING jsonb_array_length(status_history)` and gives that same number to every scan in the batch. Three scans on an order that had 6 entries all go in as seq 9. `ON CONFLICT DO NOTHING` keeps the first and drops the other two without an error, so the array ends with 9 entries and the table with 7. The first scan should get the length before the append plus one, and each next scan one more.
+
+   The local check passed because `seed-orders` writes `status_history` directly and never goes through `applyTrackingBatch`. I don't know how often a real batch has more than one scan per parcel. Every order where it happened will show up in the check as missing rows, so add a test with three scans for one order before this runs anywhere.
+
+2. `cmd/backfill-order-events/main.go:97`. Each batch also runs `UPDATE orders SET last_event_at = ...` for its 5,000 orders. Over the whole run that's 48.2 million updates on `orders`, and each one leaves a dead row version behind. `status_history` is in TOAST and isn't copied, but the heap of `orders`, about 80 GB, gets a dead copy of every row until autovacuum catches up. The backfill pauses on replica lag, not on dead rows. I'd either set `last_event_at` in a second pass with a `VACUUM` in between, or accept the bloat for a day. Either is fine, it should be a choice.
+
+3. `internal/flags/flags.go:58`. `order_events_read` picks its 5% by request id, not by seller. If the table is missing rows, as in point 1, a seller sees the gap on some loads of the Sales page and not on others, which is hard to report and harder to reproduce. Rolling out by seller id makes a problem stick to one seller.
+
+What I didn't check. I read the diff and ran `go test ./internal/orders/... ./internal/carrier/... ./cmd/...` against the local database. I didn't run the backfill or the check on anything bigger than the 200,000 generated orders, and I didn't look at production's autovacuum settings. The 6.1 s and the 3.4 million scans a day are the author's numbers.

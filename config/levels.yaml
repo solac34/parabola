@@ -1,0 +1,94 @@
+# The routing ladder. Triage picks a level for each task. The runner reads the
+# model and effort for that level from here. Change a model here and nothing
+# else needs to change.
+
+# Tasks at or below this level start without approval.
+auto_run_max_level: 3
+
+# Codex may implement up to this level, and only when the task is self_contained.
+codex_max_level: 4
+
+# A task carrying any flag of a floor is raised to at least its min_level.
+# Both floors sit above auto_run_max_level, so a flagged task never auto-runs.
+# The flags are defined in prompts/triage.md.
+risk_floors:
+  - flags: [production_data, money]
+    min_level: 5
+  - flags: [irreversible, external_api]
+    min_level: 4
+
+# Starting values. Tune them after the pilot week.
+limits:
+  max_concurrent_runs: 1
+  max_auto_runs_per_day: 6
+
+runtimes:
+  claude:
+    bin: /opt/homebrew/bin/claude
+  codex:
+    # No `codex` on the PATH. The CLI ships inside the ChatGPT app.
+    bin: /Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex
+    # Same values as ~/.codex/config.toml, pinned here so a change in the
+    # interactive setup does not silently change what the runner uses.
+    model: gpt-6.2-sol
+    effort: ultra
+
+# What Codex does besides implementing.
+codex_roles:
+  # Challenges the task.md draft during triage, prompts/product-pass.md.
+  # Skipped below this level, a one-line fix has no product question in it.
+  product_pass_min_level: 3
+  # Reviews every run Claude implemented.
+  review: true
+  # Takes over implementation when the task is at or below codex_max_level,
+  # self_contained, and Claude has no free run slot or the daily auto-run
+  # budget is used up.
+  implement_when_claude_is_busy: true
+
+# Triage itself. It decides everything downstream, so it is not the place to save.
+triage:
+  model: claude-opus-5-5
+  effort: high
+
+levels:
+  1:
+    name: mechanical
+    fits: One file, no decision to make. Copy, a config value, a rename.
+    claude: {model: claude-sonnet-5-5, effort: medium}
+
+  2:
+    name: small and clear
+    fits: Inside one module, acceptance criteria are obvious.
+    claude: {model: claude-sonnet-5-5, effort: high}
+
+  3:
+    name: feature on an existing pattern
+    fits: Several files, but the repo already shows how it is done.
+    claude: {model: claude-opus-5-5, effort: medium}
+
+  4:
+    name: feature with a design decision
+    fits: One repo, and someone has to choose an approach.
+    claude: {model: claude-opus-5-5, effort: high}
+
+  5:
+    name: risky or cross-cutting
+    fits: Schema change, pipeline, anything near revenue numbers.
+    claude: {model: claude-opus-5-5, effort: xhigh}
+    plan_first: true
+
+  6:
+    name: large, splits into parts
+    fits: Too big for one agent to hold. Needs to be cut into pieces and put back together.
+    orchestrator: {model: claude-fable-5-2, effort: high}
+    workers: {model: claude-opus-5-5, effort: high}
+    plan_first: true
+
+  7:
+    name: unclear or architectural
+    fits: The shape of the answer is not known yet. Often more than one repo.
+    orchestrator: {model: claude-fable-5-2, effort: xhigh}
+    workers: {model: claude-opus-5-5, effort: xhigh}
+    verifier: {model: claude-opus-5-5, effort: xhigh}
+    plan_first: true
+    plan_needs_approval: true

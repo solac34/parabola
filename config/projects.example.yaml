@@ -1,0 +1,39 @@
+# An example of config/projects.yaml. Copy it to config/projects.yaml to seed projects,
+# or skip it and add projects in the app's setup. Once the app has run, projects live in
+# state/parabola.sqlite and this file is only read when that database is empty.
+#
+# A project is the repos that change together. A repo is written inline when there is
+# one, or as a `repos:` list when there are several.
+#
+# docs_path          where a task's docs are published inside the repo
+# ai_docs            the project-level docs agents read before working
+# allowed_commands   shell commands an implementing agent may run, prefix match
+
+worktrees_dir: ~/.parabola/worktrees
+
+sections: [Work]
+
+projects:
+  web-dashboard:
+    name: Dashboard
+    section: Work
+    path: ~/Documents/GitHub/web-dashboard
+    github: your-org/web-dashboard
+    default_branch: main
+    docs_path: docs/tasks
+    ai_docs: [CLAUDE.md, AGENTS.md]
+    allowed_commands: [pnpm install, pnpm lint, pnpm test]
+
+  checkout:
+    name: Checkout
+    section: Work
+    repos:
+      - repo_name: web-dashboard
+        path: ~/Documents/GitHub/web-dashboard
+        github: your-org/web-dashboard
+        allowed_commands: [pnpm lint, pnpm test]
+      - repo_name: billing-service
+        path: ~/Documents/GitHub/billing-service
+        github: your-org/billing-service
+        default_branch: main
+        allowed_commands: [go test ./...]

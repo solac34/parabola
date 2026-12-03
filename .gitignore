@@ -1,13 +1,18 @@
 .DS_Store
 .build/
+build/
 DerivedData/
 *.xcuserstate
 
-# Run logs stay on this machine, they get large and can hold repo content.
-tasks/**/runs/
-
-# The bundled Mac app, rebuilt by scripts/build-app.sh.
-build/
-
-# Projects, sections and repos on this machine. The app writes it.
+# What setup and daily use write on this Mac. The repo ships examples of these,
+# the real ones stay local: projects, the voice in use and your own voice cases.
 state/
+config/projects.yaml
+
+# Tasks are your work, kept next to the code but never committed.
+tasks/*
+!tasks/.gitkeep
+
+# Routing eval cases and results come from your own repos.
+evals/routing/cases.yaml
+evals/routing/results/
