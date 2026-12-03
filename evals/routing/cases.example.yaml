@@ -1,0 +1,35 @@
+# An example of evals/routing/cases.yaml. Copy it to cases.yaml and fill it with changes
+# you already shipped, so triage's levels can be checked against yours. Your own file and
+# the results stay out of git.
+#
+# project         a key from your projects, its repo is checked out at `base` per case
+# request         what you would have typed, one or two lines, any language
+# expected_level  1 to 7, by what the work actually took
+# expected_flags  any of money, production_data, irreversible, external_api, multi_repo
+
+project: web-dashboard
+
+cases:
+  - id: R01
+    commit: 1a2b3c4d5
+    base: 0f9e8d7c6
+    date: 2026-03-04
+    shipped: Show the plan name on the invoice email
+    size: {files: 2, insertions: 14, deletions: 3}
+    request: >
+      faturada plan adı görünmüyor, ekleyelim
+    expected_level: 1
+    expected_flags: []
+    note: ""
+
+  - id: R02
+    commit: 5e6f7a8b9
+    base: 1a2b3c4d5
+    date: 2026-03-06
+    shipped: Count refunds once in weekly net revenue
+    size: {files: 6, insertions: 88, deletions: 21}
+    request: >
+      haftalık net revenue'da refund'lar iki kere düşüyor gibi, bir bakalım
+    expected_level: 5
+    expected_flags: [money]
+    note: "Small diff, but finance reads this number."
